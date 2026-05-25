@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LAND ARAB - AUDIO UPDATE</title>
+
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; }
+
+#hud{
+position:fixed; top:10px; left:10px;
+background:rgba(0,0,0,0.5);
+color:white; padding:10px;
+z-index:10;
+}
+
+#shoot,#jump{
+position:fixed; right:20px;
+width:80px; height:80px;
+border-radius:50%;
+border:none;
+color:white;
+font-size:22px;
+z-index:10;
+}
+
+#shoot{ bottom:40px; background:red; }
+#jump{ bottom:140px; background:orange; }
+
+#joystick{
+position:fixed; bottom:40px; left:20px;
+width:120px; height:120px;
+border-radius:50%;
+background:rgba(255,255,255,0.2);
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud"></div>
+
+<button id="shoot">🔫</button>
+<button id="jump">⬆</button>
+<div id="joystick"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+
+<script>
+
+// ================= AUDIO =================
+const audio = {
+step: new Audio(),
+shoot: new Audio()
+};
+
+// ضع أصواتك هنا لاحقاً
+// audio.step.src = "step.mp3";
+// audio.shoot.src = "gun.mp3";
+
+function playStep(){
+try{
+const s = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQQAAAA=");
+s.volume = 0.1;
+s.play();
+}catch(e){}
+}
+
+function playShoot(){
+try{
+const s = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQQAAAA=");
+s.volume = 0.3;
+s.play();
+}catch(e){}
+}
+
+// ================= SCENE =================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 1000);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ================= LIGHT =================
+const light = new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+
+// ================= GROUND =================
+const ground = new THREE.Mesh(
+new THREE.PlaneGeometry(300,300),
+new THREE.MeshStandardMaterial({color:0x6b8e23})
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// ================= PLAYER =================
+const player = new THREE.Mesh(
+new THREE.BoxGeometry(1,2,1),
+new THREE.MeshStandardMaterial({color:0x00ff00})
+);
+player.position.y = 1;
+scene.add(player);
+
+// ================= ENEMIES =================
+const enemies=[];
+for(let i=0;i<10;i++){
+const e=new THREE.Mesh(
+new THREE.BoxGeometry(1,2,1),
+new THREE.MeshStandardMaterial({color:0xff0000})
+);
+e.position.set(Math.random()*80-40,1,Math.random()*-80);
+scene.add(e);
+enemies.push(e);
+}
+
+// ================= ARAB HOUSES =================
+const houses=[];
+
+for(let i=0;i<8;i++){
+
+const house = new THREE.Group();
+
+// walls
+const wall = new THREE.Mesh(
+new THREE.BoxGeometry(6,4,6),
+new THREE.MeshStandardMaterial({color:0xd2b48c})
+);
+
+// roof
+const roof = new THREE.Mesh(
+new THREE.BoxGeometry(6.5,1,6.5),
+new THREE.MeshStandardMaterial({color:0x8b0000})
+);
+
+roof.position.y = 2.5;
+
+house.add(wall);
+house.add(roof);
+
+house.position.set(
+Math.random()*120-60,
+2,
+Math.random()*-80
+);
+
+scene.add(house);
+houses.push(house);
+}
+
+// ================= VARIABLES =================
+let moveX=0, moveZ=0;
+let velocityY=0;
+let gravity=-0.01;
+let hp=100;
+let kills=0;
+let lastStep=0;
+
+// ================= SHOOT =================
+document.getElementById("shoot").onclick = ()=>{
+
+playShoot();
+
+const raycaster=new THREE.Raycaster();
+raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+
+const hits=raycaster.intersectObjects(enemies);
+
+if(hits.length>0){
+scene.remove(hits[0].object);
+enemies.splice(enemies.indexOf(hits[0].object),1);
+kills++;
+updateHUD();
+}
+};
+
+// ================= JUMP =================
+document.getElementById("jump").onclick=()=>{
+if(player.position.y<=1.01){
+velocityY=0.25;
+}
+};
+
+// ================= JOYSTICK =================
+const joystick=document.getElementById("joystick");
+
+joystick.addEventListener("touchmove",(e)=>{
+const t=e.touches[0];
+const r=joystick.getBoundingClientRect();
+
+moveX=(t.clientX-r.left-60)*0.01;
+moveZ=(t.clientY-r.top-60)*0.01;
+});
+
+joystick.addEventListener("touchend",()=>{
+moveX=0; moveZ=0;
+});
+
+// ================= STEP SOUND =================
+function handleSteps(){
+const now=Date.now();
+
+if((moveX!==0 || moveZ!==0) && now-lastStep>300){
+playStep();
+lastStep=now;
+}
+}
+
+// ================= AI =================
+function updateEnemies(){
+enemies.forEach(e=>{
+const dx=player.position.x-e.position.x;
+const dz=player.position.z-e.position.z;
+
+e.position.x += dx*0.008;
+e.position.z += dz*0.008;
+});
+}
+
+// ================= HUD =================
+function updateHUD(){
+document.getElementById("hud").innerHTML=
+`HP:${hp}<br>Kills:${kills}`;
+}
+
+// ================= CAMERA =================
+function updateCamera(){
+camera.position.set(player.position.x,5,player.position.z+8);
+camera.lookAt(player.position);
+}
+
+// ================= LOOP =================
+function animate(){
+requestAnimationFrame(animate);
+
+// movement
+player.position.x += moveX;
+player.position.z += moveZ;
+
+// steps sound
+handleSteps();
+
+// gravity
+velocityY += gravity;
+player.position.y += velocityY;
+
+if(player.position.y<1){
+player.position.y=1;
+velocityY=0;
+}
+
+// AI
+updateEnemies();
+
+// camera
+updateCamera();
+
+renderer.render(scene,camera);
+}
+
+updateHUD();
+animate();
+
+addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+
+</script>
+
+</body>
+</html>
